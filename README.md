@@ -300,6 +300,27 @@ For the full command reference, see the table in [`CLAUDE.md`](./CLAUDE.md).
 
 </details>
 
+### Run from another repo
+
+`tools/studio.mjs` starts the whole Path C stack with one command and can be called from a repo that keeps its own agents and workflow files:
+
+```bash
+cd ~/my-agents
+node ../workflowbuilder/tools/studio.mjs up workflows/review.json --run
+```
+
+| Command                | What it does                                                                          |
+| ---------------------- | ------------------------------------------------------------------------------------- |
+| `up [workflow.json]`   | Starts the Docker infra, backend, worker and AI Studio; `Ctrl+C` stops the three apps |
+| `load <workflow.json>` | Loads a workflow into a stack that is already up                                      |
+| `down`                 | Stops the Docker infra                                                                |
+
+`--run` executes the workflow once it is loaded and opens its run; without it the workflow opens in the editor. `--no-open` leaves the browser alone, `--no-infra` skips Docker when Postgres and Temporal already run.
+
+The folder the command is started from becomes `AGENTS_ROOT`, the folder [CLI Agent](apps/execution-worker/README.md#cli-agent) workspaces resolve against, so a workflow file names its agents by paths relative to its own repo. `--agents-root <dir>` or an `AGENTS_ROOT` already in the environment overrides that.
+
+A workflow file is the editor's Export: `{ "name": "...", "diagram": { "nodes": [...], "edges": [...] } }`. A bare `{ "nodes", "edges" }` works too.
+
 ## Packages on npm
 
 | Package                                                                                | Version                                                                                                                       | What it is                                                                                                                |
