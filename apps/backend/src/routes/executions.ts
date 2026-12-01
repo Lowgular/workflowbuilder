@@ -13,7 +13,7 @@ import { database } from '../db/client';
 import { executions } from '../db/schema';
 import { getWorkflowEngine } from '../engine';
 import { drainEventsSince } from '../events/drain-events';
-import { subscribe } from '../events/execution-event-bus';
+import { subscribe, subscribeToNodeActivity } from '../events/execution-event-bus';
 import { type ExecutionEventRow, fetchEventsAfter } from '../events/fetch-events-after';
 import { createSerializedDrainer } from '../events/serialized-drainer';
 import { logger as backendLogger } from '../logger';
@@ -210,6 +210,11 @@ export function createExecutionsRoutes(assertAuthorized: AssertAuthorized): Hono
         void drainer.notify();
       });
 
+      // A named SSE event, so a client that only reads the run's own events never sees it.
+      const unsubscribeFromActivity = await subscribeToNodeActivity(executionId, (activity) => {
+        void stream.writeSSE({ event: 'node_activity', data: JSON.stringify(activity) }).catch(() => {});
+      });
+
       // Catch-up drain. An event inserted between the snapshot read above and
       // this subscribe fires its NOTIFY before any listener exists, so the
       // signal is lost. Without this pass a terminal event landing in that
@@ -235,6 +240,7 @@ export function createExecutionsRoutes(assertAuthorized: AssertAuthorized): Hono
       const cleanup = () => {
         drainer.stop();
         unsubscribe();
+        unsubscribeFromActivity();
         clearInterval(heartbeat);
       };
 

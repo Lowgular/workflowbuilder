@@ -8,7 +8,13 @@ import {
 } from '@workflow-builder/types/workflow-execution/execution-events';
 
 import { BACKEND_URL } from '../config';
-import { applyConnectionLost, applyEvent, applySnapshot } from '../stores/use-execution-store';
+import {
+  type NodeActivity,
+  applyConnectionLost,
+  applyEvent,
+  applyNodeActivity,
+  applySnapshot,
+} from '../stores/use-execution-store';
 
 const TERMINAL_TYPES: ReadonlySet<ExecutionEventType> = new Set(TERMINAL_EXECUTION_EVENT_TYPES);
 const TERMINAL_STATUSES: ReadonlySet<ExecutionStatus> = new Set(TERMINAL_EXECUTION_STATUSES);
@@ -40,6 +46,10 @@ export function connectExecutionStream(executionId: string, streamUrl: string): 
       }
       applyEvent(event);
     }
+  });
+
+  eventSource.addEventListener('node_activity', (message: MessageEvent) => {
+    applyNodeActivity(JSON.parse(message.data as string) as NodeActivity);
   });
 
   eventSource.addEventListener('error', () => {

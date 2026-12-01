@@ -1,14 +1,18 @@
 import { expect, test, vi } from 'vitest';
 
-import { subscribe } from './execution-event-bus';
+import { subscribe, subscribeToNodeActivity } from './execution-event-bus';
 
-const listener = vi.hoisted(() => ({ notify: (() => {}) as (executionId: string) => void }));
+const listener = vi.hoisted(() => ({
+  notify: (() => {}) as (executionId: string) => void,
+  notifyActivity: (() => {}) as (payload: string) => void,
+}));
 
 vi.mock('../env', () => ({ env: { DATABASE_URL: 'postgresql://unused' } }));
 vi.mock('postgres', () => ({
   default: () => ({
-    listen: async (_channel: string, onNotify: (executionId: string) => void) => {
-      listener.notify = onNotify;
+    listen: async (channel: string, onNotify: (payload: string) => void) => {
+      if (channel === 'execution_events') listener.notify = onNotify;
+      else listener.notifyActivity = onNotify;
     },
   }),
 }));
@@ -23,4 +27,18 @@ test('a late second unsubscribe of a closed stream leaves a newer stream on the 
   listener.notify('run-1');
 
   expect(reopened).toHaveBeenCalledWith('run-1');
+});
+
+test('node activity reaches the streams of its own run and a malformed one reaches none', async () => {
+  const mine = vi.fn();
+  const other = vi.fn();
+  await subscribeToNodeActivity('run-2', mine);
+  await subscribeToNodeActivity('run-3', other);
+
+  listener.notifyActivity('not json');
+  listener.notifyActivity(JSON.stringify({ executionId: 'run-2', nodeId: 'browser', status: 'paused' }));
+  listener.notifyActivity(JSON.stringify({ executionId: 'run-2', nodeId: 'browser', status: 'running' }));
+
+  expect(mine).toHaveBeenCalledExactlyOnceWith({ executionId: 'run-2', nodeId: 'browser', status: 'running' });
+  expect(other).not.toHaveBeenCalled();
 });

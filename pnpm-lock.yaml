@@ -477,6 +477,9 @@ importers:
       '@ai-sdk/openai-compatible':
         specifier: 'catalog:'
         version: 2.0.74(zod@4.3.6)
+      '@temporalio/activity':
+        specifier: 'catalog:'
+        version: 1.23.0
       '@temporalio/plugin':
         specifier: 'catalog:'
         version: 1.23.0

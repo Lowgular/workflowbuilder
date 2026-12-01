@@ -49,6 +49,11 @@ export const database = {
     await sql`SELECT pg_notify('execution_events', ${executionId})`;
   },
 
+  // Live only: the backend forwards it to whoever watches the run, and nothing is stored.
+  async reportNodeActivity(executionId: string, nodeId: string, status: 'running' | 'completed') {
+    await sql`SELECT pg_notify('node_activity', ${JSON.stringify({ executionId, nodeId, status })})`;
+  },
+
   async updateExecutionStatus(
     executionId: string,
     status: ExecutionStatus,

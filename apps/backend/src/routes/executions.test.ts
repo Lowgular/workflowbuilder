@@ -44,7 +44,10 @@ const { databaseMock, getEngineMock, engineMock, subscribeMock } = vi.hoisted(()
 
 vi.mock('../db/client', () => ({ database: databaseMock }));
 vi.mock('../engine', () => ({ getWorkflowEngine: getEngineMock }));
-vi.mock('../events/execution-event-bus', () => ({ subscribe: subscribeMock }));
+vi.mock('../events/execution-event-bus', () => ({
+  subscribe: subscribeMock,
+  subscribeToNodeActivity: vi.fn().mockResolvedValue(vi.fn()),
+}));
 
 // ---- helpers ----------------------------------------------------------------
 

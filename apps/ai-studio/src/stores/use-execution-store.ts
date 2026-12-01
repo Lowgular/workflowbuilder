@@ -203,6 +203,18 @@ export function applyEvent(event: ExecutionEvent) {
   });
 }
 
+/** What a node is doing inside another node's step, reported live and never part of the run's events. */
+export type NodeActivity = { executionId: string; nodeId: string; status: 'running' | 'completed' };
+
+// An MCP Server node has no events of its own: this is all that ever lights it up.
+export function applyNodeActivity(activity: NodeActivity) {
+  useExecutionStore.setState((state) =>
+    state.executionId === activity.executionId && isRunAlive(state.status)
+      ? { nodeStates: { ...state.nodeStates, [activity.nodeId]: { status: activity.status } } }
+      : {},
+  );
+}
+
 // A focus request lasts only while its node waits, so a later wait of the same node does not inherit it.
 function whileWaiting(nodeId: string | undefined, nodeStates: Record<string, NodeExecutionState>): string | undefined {
   return nodeId !== undefined && nodeStates[nodeId]?.status === 'waiting' ? nodeId : undefined;

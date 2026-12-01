@@ -35,6 +35,23 @@ type DecisionNodeConfig = {
   decisionBranches: DecisionBranch[];
 };
 
+// Every field is text, as the editor's form stores it. The contract with the command is in the README.
+type CliAgentNodeConfig = {
+  command: string; // run without a shell; $WB_* variables are expanded
+  resumeCommand?: string; // from the second attempt on; `command` again when empty
+  workspace?: string; // relative to AGENTS_ROOT on the worker
+  prompt: string; // supports {{namespace.path}} template references
+  promptVia?: 'stdin' | 'argument';
+  model?: string;
+  mcpServers?: string; // one `name=url` per line
+  // The MCP Server nodes connected to this one, put here by the backend (attach-mcp-servers.ts).
+  // `behind`: the nodes drawn after the server, which work whenever it is called.
+  mcpNodes?: { nodeId: string; name: string; url: string; behind?: string[] }[];
+  checkCommand?: string; // gets the agent's answer as its last argument
+  maxAttempts?: string;
+  timeoutMinutes?: string;
+};
+
 // Display-only node; the UI reads the upstream output directly, so no runtime config.
 type VisualizeNodeConfig = Record<string, never>;
 
@@ -45,6 +62,8 @@ export type TriggerNode = ProductNode<'ai-studio/trigger', TriggerNodeConfig>;
 
 export type AiAgentNode = ProductNode<'ai-studio/ai-agent', AiAgentNodeConfig>;
 
+export type CliAgentNode = ProductNode<'ai-studio/cli-agent', CliAgentNodeConfig>;
+
 export type DecisionNode = ProductNode<'ai-studio/decision', DecisionNodeConfig>;
 
 type VisualizeNode = ProductNode<'ai-studio/visualize', VisualizeNodeConfig>;
@@ -53,4 +72,11 @@ export type HumanDecisionNode = ProductNode<'ai-studio/human-decision', HumanDec
 
 export type ReviewNode = ProductNode<'ai-studio/review', HumanDecisionNodeConfig>;
 
-export type AiStudioNode = TriggerNode | AiAgentNode | DecisionNode | VisualizeNode | HumanDecisionNode | ReviewNode;
+export type AiStudioNode =
+  | TriggerNode
+  | AiAgentNode
+  | CliAgentNode
+  | DecisionNode
+  | VisualizeNode
+  | HumanDecisionNode
+  | ReviewNode;

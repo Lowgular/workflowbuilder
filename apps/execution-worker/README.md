@@ -37,6 +37,8 @@ See `.env.example`. Everything the bundled dev stack needs has a working default
 | `AI_BASE_URL`        | Any OpenAI-compatible endpoint        | — (AI Agent nodes fail)                              |
 | `AI_MODEL`           | Model id, as the endpoint spells it   | — (AI Agent nodes fail)                              |
 | `TAVILY_API_KEY`     | AI Agent's web-search tool (optional) | — (tool disabled)                                    |
+| `AGENTS_ROOT`        | Folder CLI Agent workspaces live in   | — (a node must give an absolute path)                |
+| `CLI_AGENT_COMMANDS` | Programs a CLI Agent node may run     | — (any program)                                      |
 
 The three `AI_*` variables are optional by design, but all-or-nothing — the contract is described
 once in [`@workflow-builder/ai-config`](../../packages/ai-config/README.md), which both apps read
@@ -79,7 +81,7 @@ own: one executor per node type and the database as the store port.
 - **Task queue:** `workflow-execution`, read from `plugin.taskQueue` so the backend and the worker cannot drift apart. Both default to the same constant in the package.
 - **Namespace:** `TEMPORAL_NAMESPACE`, default `default`. Unlike the task queue this is _not_ shared through the plugin: both apps read it through `@workflow-builder/temporal-connection`, but each environment has to set the same value — a mismatch is silent, the worker simply never sees the backend's submissions.
 - **Workflow ID:** `execution-<executionId>` — deterministic, lets the backend cancel by execution ID. Also owned by the package.
-- **Activity timeouts:** DB activities get 30s / 5 retries; node activities (may call LLMs) get 10m / 2 retries. Exported as `DEFAULT_DATABASE_ACTIVITY_PROFILE` and `DEFAULT_NODE_ACTIVITY_PROFILE`.
+- **Activity timeouts:** DB activities get 30s / 5 retries; node activities (may call LLMs) get 10m / 2 retries. Exported as `DEFAULT_DATABASE_ACTIVITY_PROFILE` and `DEFAULT_NODE_ACTIVITY_PROFILE`. A CLI Agent node gets 60m and a single attempt (`src/engines/temporal/node-activity-profiles.ts`): a rerun would repeat whatever the agent already wrote.
 - **Retries per failure:** an executor throwing `PermanentNodeExecutionError` stops on its first attempt; `TransientNodeExecutionError` retries within the profile's limit. An unclassified throw keeps the profile's uniform retry. Every failure the reference executors make a judgment on is in the table below.
 - **Tool loop inside one Activity:** the AI agent's web-search loop (up to 4 steps) runs entirely inside the node's `executeNode` Activity, so a retry repeats every model call and search made so far. Acceptable while the only tool is read-only; the reasoning, the cost caps and the point at which a tool must get its own Activity are in [`ai-agent-tool-loop-activity.decision-log.md`](src/activities/ai-agent-tool-loop-activity.decision-log.md).
 - **Sandbox constraint:** `workflows.ts` is bundled into V8 with no Web APIs. It may only re-export from `@workflowbuilder/temporal/workflow`, never from the package root.
@@ -104,6 +106,7 @@ Each judgment is made at the throw site that owns the error. The runner and the 
 | AI Agent, Decision: template reference malformed or unresolved | permanent | `template_malformed`, `template_unresolved` |
 | Decision: no branch matched                                    | permanent | `no_branch_matched`                         |
 | Human decision or Review: node carries no decision request     | permanent | `decision_request_missing`                  |
+| CLI Agent: every failure (see [CLI Agent](#cli-agent))         | permanent | `cli_agent_*`                               |
 
 The provider's own error is attached as `cause`, and `node_failed` reports the deepest non-empty cause's text, so the provider's message reaches the UI as it did before classification. A refused connection is the exception: the SDK reports it as `Cannot connect to API:` with nothing after the colon, because the reason sits in an `AggregateError` it wraps — one entry per address tried. Only messages survive the activity boundary, so the classifier attaches the first entry (`connect ECONNREFUSED ::1:11434`) as the cause instead of the SDK error. The classifier's own message, which names the HTTP status, is one level up and visible only in Temporal's failure record. 409 is permanent on purpose, unlike the AI SDK's own retry default: no chat provider is known to answer 409 for a condition a retry would clear. Two kinds of SDK error stay unclassified and keep the profile's uniform retry: a response the SDK could not parse (a 2xx with a non-JSON body, typically a proxy answering with HTML) and errors raised without any provider response (a malformed tool call from the model, no output generated), which describe model behaviour a retry can change. Marking a failure transient does not buy extra attempts — the node profile still caps them.
 
@@ -118,6 +121,45 @@ An AI Agent node may carry `outputSchema`, a JSON Schema object. The executor th
 The model is created with `supportsStructuredOutputs: true`. Without that flag the OpenAI-compatible provider drops the schema, sends plain JSON mode and only warns, so the keys would come from the model's guess. The provider sends `strict: true` by default. OpenAI's strict mode requires the schema to list every property in `required` and set `additionalProperties: false`; an endpoint that refuses the schema answers 4xx, which [Failure classification](#failure-classification) makes permanent. The endpoint has to support the `json_schema` response format at all. OpenRouter's documentation says it honours it only on models that advertise structured outputs, so check the model before a demo.
 
 The worker forwards the schema untouched and does not validate the answer against it: for a plain JSON Schema the SDK only parses the answer as JSON, so an endpoint that ignores the schema hands the node whatever JSON came back. The model still does not see the schema as authored. The backend stores the snapshot as `jsonb`, which does not keep object key order (Postgres puts shorter keys first), and in strict mode OpenAI generates fields in schema order: the Refund Review preset reaches the model as `orderDate`, `replyDraft`, `refundAmount`, `internalReasoning`, so no field can be pinned first. An answer the SDK cannot parse as JSON fails with `NoObjectGeneratedError`, which is not a provider error, so it stays unclassified. An answer that ends on anything but a `stop` finish, whether truncated (`length`), filtered (`content-filter`), or still calling a tool on the loop's last step (`tool-calls`, from an endpoint that ignores `tool_choice: 'none'`), fails the node as a transient `structured_output_incomplete`, whose message names the finish reason the SDK's own `No output generated.` leaves out.
+
+## CLI Agent
+
+A CLI Agent node runs an agent as a command: Claude Code, a deepagents script, Codex, anything the worker can execute. It starts the command in the node's workspace, hands it the prompt and reads the answer off stdout.
+
+**A node without a command** runs the harness the agent was built for, decided when the node runs. The workspace, or its `claude` folder, holding a `.claude` folder is a Claude Code agent and runs as `claude -p --output-format stream-json --verbose --session-id $WB_SESSION_ID`, resumed with `--resume`. `--model` is added only when the node names a model, so the agent's own `model` in `.claude/settings.json` decides otherwise; a model outside its `availableModels` is replaced by an allowed one. MCP servers are strict: the agent's own `.mcp.json` plus the ones the node lists, and none from a folder above the workspace. A workspace with no built agent fails as `cli_agent_harness_unknown`. A node with a command runs it as written, and the worker then knows nothing about the harness.
+
+**MCP Server nodes** a CLI Agent points at on the canvas are not steps, and neither is anything a server points at in turn: the agent behind it, and that agent's own servers. Those are marked running together with the server, since they are how it answers. The backend takes them out of the graph and hands them to the agent as `mcpNodes` in its config (`apps/backend/src/domain/mapper/attach-mcp-servers.ts`), and the agent gets them as servers like the ones listed on the node. While the agent runs, the worker follows Claude Code's stream and reports each connected server as running while a `mcp__<server>__*` call is open, over the Postgres channel `node_activity`. The backend forwards that to the run's stream as the SSE event `node_activity`, which is what makes the server's node spin in the editor. It is live only: nothing is stored, so a reloaded or past run shows the count per server in the agent's output (`mcpCalls`) and no state on the server's node.
+
+**What the command gets**
+
+|                                                 |                                                                                                               |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Working directory                               | The node's Workspace, resolved against `AGENTS_ROOT`. A path that leaves the root is refused.                 |
+| Prompt                                          | The node's Prompt with its `{{…}}` references resolved, on stdin or as the last argument.                     |
+| `WB_SESSION_ID`                                 | A UUID derived from the execution id and the node id: the same node of the same run always gets the same one. |
+| `WB_ATTEMPT`                                    | `1`, then `2` and up when the check loop sends the agent back.                                                |
+| `WB_MODEL`                                      | The node's Model, empty when unset.                                                                           |
+| `WB_MCP_CONFIG`                                 | Path to a file in `.mcp.json` format listing the node's MCP servers (Streamable HTTP only).                   |
+| `WB_EXECUTION_ID`, `WB_NODE_ID`, `WB_WORKSPACE` | For tagging traces and finding its way.                                                                       |
+
+The command runs without a shell. It is split on spaces, with quotes grouping, and `$WB_*` / `${WB_*}` are expanded in it; pipes, globs and other variables are not interpreted. The `WB_*` variables are also in the process environment.
+
+**What the command gives back**
+
+|                |                                                                                                                                                                          |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| stdout         | A JSON object, alone or as the last line, becomes the node's output; its `response`, `result` or `answer` string is the response. Anything else is the response as text. |
+| Exit 0         | `status: 'pass'`, unless the JSON says `is_error: true`.                                                                                                                 |
+| Exit 1         | `status: 'fail'`. The node completes; branch on `{{nodes.<id>.status}}` with a Decision.                                                                                 |
+| Exit 2 or more | The node fails with `cli_agent_failed` and the end of stderr.                                                                                                            |
+
+The output always has `response`, `status`, `exitCode`, `attempts`, `sessionId` and `durationMs`, next to whatever the command printed.
+
+**Check loop.** With a Check command, the agent's answer is passed to it as its last argument. Exit 0 passes. Exit 1 sends the last lines of the check's output back to the agent, through the Resume command when the node has one, up to Max attempts; the session id stays the same, so the agent continues its conversation. Exit 2 or more fails the node. The runner has no back edges, so this loop is the only one a workflow has.
+
+**Sessions.** The worker only names the session; the harness keeps it. For Claude Code: `claude -p --output-format json --session-id $WB_SESSION_ID` as the Command and `claude -p --output-format json --resume $WB_SESSION_ID` as the Resume command.
+
+**Who may run what.** Without `CLI_AGENT_COMMANDS`, whoever can edit a workflow can run any program on the worker's machine. Set it to the program names you mean, e.g. `claude,node`, anywhere the editor is not yours alone.
 
 ## Adding a new engine
 

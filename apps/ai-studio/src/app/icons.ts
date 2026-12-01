@@ -6,8 +6,10 @@ import envelopeIcon from '@iconify-icons/ph/envelope';
 import eyeIcon from '@iconify-icons/ph/eye';
 import lightningIcon from '@iconify-icons/ph/lightning';
 import magnifyingGlassIcon from '@iconify-icons/ph/magnifying-glass';
+import plugsConnectedIcon from '@iconify-icons/ph/plugs-connected';
 import receiptIcon from '@iconify-icons/ph/receipt';
 import scalesIcon from '@iconify-icons/ph/scales';
+import terminalWindowIcon from '@iconify-icons/ph/terminal-window';
 import userCheckIcon from '@iconify-icons/ph/user-check';
 import { defineIcons } from '@workflowbuilder/sdk';
 
@@ -21,8 +23,10 @@ export const aiStudioIcons = defineIcons({
   Eye: eyeIcon,
   Lightning: lightningIcon,
   MagnifyingGlass: magnifyingGlassIcon,
+  PlugsConnected: plugsConnectedIcon,
   Receipt: receiptIcon,
   Scales: scalesIcon,
+  TerminalWindow: terminalWindowIcon,
   UserCheck: userCheckIcon,
 });
 

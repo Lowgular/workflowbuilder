@@ -15,8 +15,10 @@ describe('aiStudioNodeTypes', () => {
 
     expect(accents).toStrictEqual([
       ['ai-studio/ai-agent', 'violet-gradient'],
+      ['ai-studio/cli-agent', 'violet'],
       ['ai-studio/decision', 'green'],
       ['ai-studio/human-decision', 'violet'],
+      ['ai-studio/mcp-server', 'blue'],
       ['ai-studio/review', 'violet'],
       ['ai-studio/trigger', 'orange'],
       ['ai-studio/visualize', 'green'],

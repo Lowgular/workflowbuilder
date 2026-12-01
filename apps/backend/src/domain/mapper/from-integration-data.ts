@@ -8,6 +8,7 @@ import {
   type WorkflowEdgeDefinition,
 } from '@workflow-builder/types/workflow-execution/execution-model';
 
+import { attachMcpServers } from './attach-mcp-servers';
 import type { WorkflowSnapshot } from './snapshot-schema';
 
 type FrontendNode = WorkflowSnapshot['nodes'][number];
@@ -19,10 +20,11 @@ const ERROR_POLICIES: Record<NodeErrorPolicy, true> = { fail: true, continue: tr
 // Structural pass-through. The backend treats nodes as opaque `{ id, type, config }`;
 // the worker narrows `config` against its own concrete node union when it dispatches
 // the executor. Unknown types reach the worker and fail there as `node_failed`.
+// The one exception is an MCP Server node, which is not a step (see attach-mcp-servers.ts).
 export function mapToExecutionModel(workflowId: string, data: WorkflowSnapshot): WorkflowDefinition<BaseNode> {
   const nodes = data.nodes.map(mapNode);
   const edges = data.edges.map(mapEdge);
-  return { workflowId, nodes, edges };
+  return attachMcpServers({ workflowId, nodes, edges });
 }
 
 // Lifts what an engine reads out of `data.properties`: `label`, `errorPolicy` (from the SDK's
