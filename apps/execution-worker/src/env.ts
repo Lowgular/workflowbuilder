@@ -19,6 +19,8 @@ export const env = {
   // Optional. Enables the AI Agent's web-search tool; agents run without it when unset.
   // Empty counts as unset: compose passes it through as `${TAVILY_API_KEY:-}`.
   TAVILY_API_KEY: process.env['TAVILY_API_KEY'] || undefined,
+  // Optional. A prebuilt workflow bundle to run instead of bundling workflows.ts at start.
+  WORKFLOW_BUNDLE_PATH: process.env['WORKFLOW_BUNDLE_PATH'] || undefined,
   // Optional. The folder CLI Agent workspaces resolve against and may not leave.
   AGENTS_ROOT: process.env['AGENTS_ROOT'] || undefined,
   // Optional. Comma-separated program names a CLI Agent node may run; unset allows any.

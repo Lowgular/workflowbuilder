@@ -70,7 +70,10 @@ const worker = await Worker.create({
   connection,
   namespace: temporal.namespace,
   taskQueue: plugin.taskQueue,
-  workflowsPath: fileURLToPath(new URL('workflows.ts', import.meta.url)),
+  // A packaged worker has no workflows.ts beside it: it ships the bundle built from it.
+  ...(env.WORKFLOW_BUNDLE_PATH
+    ? { workflowBundle: { codePath: env.WORKFLOW_BUNDLE_PATH } }
+    : { workflowsPath: fileURLToPath(new URL('workflows.ts', import.meta.url)) }),
   plugins: [plugin],
   // An activity learns its run was cancelled in answer to a heartbeat; unthrottled this far, a command stops this soon.
   defaultHeartbeatThrottleInterval: CANCELLATION_HEARTBEAT_MS,

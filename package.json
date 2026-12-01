@@ -16,6 +16,7 @@
     "infra:down": "docker compose -f apps/backend/docker-compose.yml down",
     "infra:wait": "node tools/wait-for-temporal.mjs",
     "studio": "node tools/studio.mjs",
+    "build:studio-package": "node tools/build-studio-package.mjs",
     "db:generate": "pnpm --filter backend db:generate",
     "db:migrate": "pnpm --filter backend db:migrate",
     "build": "pnpm --filter @workflow-builder/demo build",

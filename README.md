@@ -321,6 +321,16 @@ The folder the command is started from becomes `AGENTS_ROOT`, the folder [CLI Ag
 
 A workflow file is the editor's Export: `{ "name": "...", "diagram": { "nodes": [...], "edges": [...] } }`. A bare `{ "nodes", "edges" }` works too.
 
+#### As an npm package
+
+`pnpm build:studio-package` builds the same thing into `dist/studio-package`, a folder ready for `npm publish`: the launcher as the `ai-studio` bin, the backend and the worker as bundles, the editor as static files and the compose file. A repo that depends on it needs no checkout of this one, only Docker and Node 22+:
+
+```bash
+npx ai-studio up workflows/review.json
+```
+
+`--name @scope/name` and `--version 1.2.3` after `pnpm build:studio-package --` set what it is published as. The `@temporalio/*` packages are its only dependencies, because the Temporal SDK loads a native binary that cannot be bundled.
+
 ## Packages on npm
 
 | Package                                                                                | Version                                                                                                                       | What it is                                                                                                                |
